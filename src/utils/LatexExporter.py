@@ -34,8 +34,10 @@ class LatexExporter:
         content.append(f"   {START_EQUATION} {LINEBREAK}")
 
         # Include the calculated equations
-        for equation in equations:
+        for i, equation in enumerate(equations):
             content.append(f"   {equation} {LINEBREAK}")
+            if (i % 20 == 0):
+                content += ["\\end{align*}", "\\begin{align*}"]
 
         content += ["\\end{align*}", "\\end{document}"]
 
