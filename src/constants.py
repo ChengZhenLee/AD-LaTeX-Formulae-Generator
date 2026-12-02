@@ -41,3 +41,13 @@ UNIQUE_COLORS = 7
 
 # Default base name (without extension) for the generated .tex file.
 FILENAME = "Formulae"
+
+# Command that quits the tool at either prompt.
+EXIT = 'e'
+
+# VECTOR and SCALAR are the per-step flags. Both are also valid answers to the
+# vectorization prompt, as is REDUNDANT (redundancy-free), which expands to a
+# mix of the two (see src/utils/generateVectorFlags.py).
+VECTOR = 'v'
+SCALAR = 's'
+REDUNDANT = 'r'

@@ -17,12 +17,14 @@ class Variable:
         order (str): The derivation order, default is '1'.
 
     Methods:
-        derive(mode: str = "", order: str = "1") -> Variable:
+        derive(mode: str = "", order: str = "1", isVector: bool = True) -> Variable:
             Creates a new Variable with applied derivatives in the specified mode.
 
             Args:
                 mode (str): The derivation mode - either TANGENT or ADJOINT mode constant.
                 order (str): The order of derivation to append.
+                isVector (bool): If True, also add the direction index (nu or mu).
+                    The superscript/subscript label is added either way.
 
             Returns:
                 Variable: A new Variable instance with updated indices, subscripts, and superscripts.
@@ -44,6 +46,7 @@ class Variable:
 
             Returns:
                 str: LaTeX formatted string with base name, adjoint part, indices, and tangent part.
+                    A non-F name is lowercased when the variable has only one index.
     """
 
     def __init__(self, name:str, indices:list[Index], sub:list[str]=[], sup:list[str]=[], order:str='1'):
@@ -54,7 +57,7 @@ class Variable:
         self.order = order
     
 
-    def derive(self, mode:str="", order:str="1")->Variable:
+    def derive(self, mode:str="", order:str="1", isVector:bool=True)->Variable:
         newIndices = self.indices.copy()
         newSub = self.sub.copy()
         newSup = self.sup.copy()
@@ -67,10 +70,12 @@ class Variable:
         # "upstream" from the output back to the input.
         if mode == constants.TANGENT:
             newSup.append(order)
-            newIndices.append(Index(constants.NU, order))
+            if isVector:
+                newIndices.append(Index(constants.NU, order))
         elif mode == constants.ADJOINT:
             newSub.append(order)
-            newIndices = [Index(constants.MU, order)] + newIndices
+            if isVector:
+                newIndices = [Index(constants.MU, order)] + newIndices
 
         return Variable(self.name, newIndices, newSub, newSup, order)
     
@@ -89,6 +94,8 @@ class Variable:
     def __str__(self)->str:
         # Collect the name of the variable
         nameStr:str = self.name
+        if self.name != constants.F and len(self.indices) == 1:
+            nameStr = self.name.lower()
 
         # Collect the tangent part of the variable
         supContent:str = ",".join(self.sup)
@@ -115,31 +122,34 @@ class X(Variable):
 
     Args:
         mode (str): The mode of the variable. Supported modes are:
-            - constants.TANGENT: Adds order to superscripts and includes a nu index
-            - constants.ADJOINT: Adds order to subscripts and prepends a mu index
+            - constants.TANGENT: Adds order to superscripts and, if isVector, includes a nu index
+            - constants.ADJOINT: Adds order to subscripts and, if isVector, prepends a mu index
         order (str, optional): The order of the variable. Defaults to '1'.
+        isVector (bool, optional): Whether to add the direction index. Defaults to True.
 
     Attributes:
         name (str): The variable name (inherited from Variable, set to constants.X)
         order (str): The highest index order (default: '1')
         indices (list[Index]): List of indices for the variable, starting with Index('i', order).
-            - For TANGENT mode: includes an additional Index(constants.NU, order)
-            - For ADJOINT mode: prepended with Index(constants.MU, order)
+            - For vector TANGENT mode: includes an additional Index(constants.NU, order)
+            - For vector ADJOINT mode: prepended with Index(constants.MU, order)
         sub (list[str]): List of subscripts. For ADJOINT mode, contains the order value.
         sup (list[str]): List of superscripts. For TANGENT mode, contains the order value.
     """
 
-    def __init__(self, mode:str, order:str='1'):
+    def __init__(self, mode:str, order:str='1', isVector:bool=True):
         indices:list[Index] = [Index('i', order)]
         sub:list[str] = []
         sup:list[str] = []
 
         if mode == constants.TANGENT:
             sup.append(order)
-            indices += [Index(constants.NU, order)]
+            if isVector:
+                indices += [Index(constants.NU, order)]
         elif mode == constants.ADJOINT:
             sub.append(order)
-            indices = [Index(constants.MU, order)] + indices
+            if isVector:
+                indices = [Index(constants.MU, order)] + indices
 
         super().__init__(constants.X, indices, sub, sup, order)
 
@@ -150,31 +160,34 @@ class Y(Variable):
 
     Args:
         mode (str): The mode of the variable. Supported modes are:
-            - constants.TANGENT: Adds order to superscripts and includes a nu index
-            - constants.ADJOINT: Adds order to subscripts and prepends a mu index
+            - constants.TANGENT: Adds order to superscripts and, if isVector, includes a nu index
+            - constants.ADJOINT: Adds order to subscripts and, if isVector, prepends a mu index
         order (str, optional): The order of the variable. Defaults to '1'.
+        isVector (bool, optional): Whether to add the direction index. Defaults to True.
 
     Attributes:
         name (str): The variable name (inherited from Variable, set to constants.Y)
         order (str): The highest index order (default: '1')
         indices (list[Index]): List of indices for the variable, starting with Index('j', '0').
-            - For TANGENT mode: includes an additional Index(constants.NU, order)
-            - For ADJOINT mode: prepended with Index(constants.MU, order)
+            - For vector TANGENT mode: includes an additional Index(constants.NU, order)
+            - For vector ADJOINT mode: prepended with Index(constants.MU, order)
         sub (list[str]): List of subscripts. For ADJOINT mode, contains the order value.
         sup (list[str]): List of superscripts. For TANGENT mode, contains the order value.
     """
 
-    def __init__(self, mode:str, order:str='1'):
+    def __init__(self, mode:str, order:str='1', isVector:bool=True):
         indices:list[Index] = [Index('j', '0')]
         sub:list[str] = []
         sup:list[str] = []
 
         if mode == constants.TANGENT:
             sup.append(order)
-            indices += [Index(constants.NU, order)]
+            if isVector:
+                indices += [Index(constants.NU, order)]
         elif mode == constants.ADJOINT:
             sub.append(order)
-            indices = [Index(constants.MU, order)] + indices
+            if isVector:
+                indices = [Index(constants.MU, order)] + indices
 
         super().__init__(constants.Y, indices, sub, sup, order)
 
@@ -197,8 +210,9 @@ class F(Variable):
         sup (list[str]): Superscripts (inherited from Variable, default: [])
 
     Methods:
-        derive(mode: str = "", order: str = "1") -> F:
+        derive(mode: str = "", order: str = "1", isVector: bool = True) -> F:
             Creates a new F variable with incremented derivative and order.
+            mode and isVector are ignored: F never gains a direction index.
 
             Returns:
                 F: A new F instance with derived incremented by 1, 
@@ -218,7 +232,7 @@ class F(Variable):
         super().__init__(constants.F, indices, sub=[], sup=[], order=order) 
 
     
-    def derive(self, mode:str="", order:str="1")->F:
+    def derive(self, mode:str="", order:str="1", isVector:bool=True)->F:
         newDerived = str(int(self.derived) + 1)
 
         newIndices = self.indices + [Index('i', order)]

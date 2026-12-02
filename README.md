@@ -9,7 +9,8 @@ document containing the resulting derivative formulae, color-coded by order.
 ## How it works
 
 Starting from the base equation `y_j = F(x_i)`, each mode you specify is
-applied in sequence, left to right:
+applied in sequence, from right (innermost) to left (outermost), so `ta` is
+Tangent over Adjoint: the adjoint step is applied first.
 
 - **Tangent (`t`)** applies the product rule to propagate a directional
   derivative forward through the equation, introducing a new tangent input.
@@ -23,6 +24,39 @@ derivative of the Adjoint-over-Adjoint (second-order reverse) derivative of
 [src/DerivativeComputer.py](src/DerivativeComputer.py); the LaTeX notation
 and rendering rules live in [src/notation/](src/notation/) and
 [src/utils/](src/utils/).
+
+## Vectorization modes
+
+Each differentiation step is either **vector** or **scalar**:
+
+- A **vector** step adds a direction index to the derivative variables:
+  `\nu` for tangent, `\mu` for adjoint.
+- A **scalar** step adds no direction index. The `(k)` label still records
+  that the derivative was taken.
+
+Variables left with a single index are written in lowercase (`x`, `y`);
+those with more are written in uppercase (`X`, `Y`).
+
+After entering the modes, you choose how the steps are assigned:
+
+| Choice | Name | Effect |
+|---|---|---|
+| `v` (default) | All vector | Every step is vector. |
+| `r` | Redundancy-free | Reading the mode string from left (outermost) to right, steps are vector up to and including the first `a`; all later steps are scalar. With no `a`, every step is vector. |
+| `s` | All scalar | Every step is scalar. |
+
+Redundancy-free examples:
+
+| Input | Flags | Title |
+|---|---|---|
+| `ta` | `vv` | Vector Tangent over Vector Adjoint |
+| `at` | `vs` | Vector Adjoint over Scalar Tangent |
+| `taa` | `vvs` | Vector Tangent over Vector Adjoint over Scalar Adjoint |
+| `att` | `vss` | Vector Adjoint over Scalar Tangent over Scalar Tangent |
+
+Internally the flags are a string of `v`/`s` characters, one per mode and in
+the same order (see
+[src/utils/generateVectorFlags.py](src/utils/generateVectorFlags.py)).
 
 ## Requirements
 
@@ -61,24 +95,32 @@ python3 main.py      # Linux/macOS/WSL, or Windows if `python3` is on PATH
 python main.py        # Windows (or any OS where `python` points to Python 3)
 ```
 
-Once running, follow the terminal prompt:
+Once running, follow the terminal prompts:
 
 1. Enter a string of `t` (Tangent) and `a` (Adjoint) characters describing
    the sequence of derivatives to compute, e.g. `taa`.
-2. Press `e` at any time to exit.
-3. The generated LaTeX source is written to `Formulae.tex` in the current
+2. Choose the vectorization: `v`, `r` or `s` (press Enter for `v`).
+3. Enter `e` at either prompt to exit.
+4. The generated LaTeX source is written to `Formulae.tex` in the current
    directory (this file is intentionally left untracked by Git — see
    [.gitignore](.gitignore)).
 
 ### Example
 
-Input `t` produces:
+Input `t` with vectorization `v` produces (inside the document body):
 
 ```latex
 \begin{align*}
    \mathbf{y}_j &= F(\mathbf{x}_i) \\[1em]
    \color{Blue}{Y_{j,\nu_{1}}^{(1)}} & \color{Blue}{=} \ F_{j,i_{1}}^{[1]}\cdot X_{i_{1},\nu_{1}}^{(1)} \\[1em]
 \end{align*}
+```
+
+With vectorization `s`, the same input has no `\nu` index and uses
+lowercase names:
+
+```latex
+   \color{Blue}{y_{j}^{(1)}} & \color{Blue}{=} \ F_{j,i_{1}}^{[1]}\cdot x_{i_{1}}^{(1)} \\[1em]
 ```
 
 To render the result as a PDF, compile it with any LaTeX engine, for example:
@@ -101,6 +143,7 @@ src/
 │   ├── monomial.py              Product-of-variables term representation
 │   └── equation.py              Left/right-hand-side equation representation
 └── utils/
+    ├── generateVectorFlags.py   Vector/scalar flag for each differentiation step
     ├── TitleGenerator.py        Human-readable section titles
     └── LatexExporter.py         Assembles and writes the final .tex document
 ```

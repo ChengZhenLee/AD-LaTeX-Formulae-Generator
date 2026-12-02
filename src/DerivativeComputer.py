@@ -8,16 +8,18 @@ import src.constants as constants
 class DerivativeComputer(): 
 
     @staticmethod
-    def computeDerivative(modes:str, equations:list[Equation]=[])->list[Equation]:
+    def computeDerivative(modes:str, vectorFlags:str,equations:list[Equation]=[])->list[Equation]:
         """
         Recursively computes derivative equations for a given sequence of differentiation modes.
         This method processes a string of differentiation modes (tangent or adjoint) and applies
         the corresponding derivative computations recursively. The recursion processes one mode
-        at a time from left to right, building up the derivative equations with each iteration.
+        at a time, applying them from right (innermost) to left (outermost).
 
         Args:
             modes (str): A string of differentiation mode identifiers where each character represents
                         a mode to apply (e.g., 't' for tangent, 'a' for adjoint).
+            vectorFlags (str): One flag per mode, in the same order: 'v' for a vector
+                        step, 's' for a scalar step.
             equations (list[Equation], optional): The list of equations to differentiate. Defaults to
                                                 an empty list. On the first call, this is typically
                                                 the initial set of equations; on recursive calls,
@@ -26,7 +28,14 @@ class DerivativeComputer():
         Returns:
             list[Equation]: A list of all equations including the original equations and all
                         computed derivative equations corresponding to the applied modes.
+
+        Raises:
+            ValueError: If vectorFlags differs in length from modes or contains
+                        characters other than 'v' and 's'.
         """
+        if len(modes) != len(vectorFlags) or set(vectorFlags) - {constants.VECTOR, constants.SCALAR}:
+            raise ValueError(f"flags must match modes in length and use only '{constants.VECTOR}'/'{constants.SCALAR}'")
+        
         order = str(len(modes))
 
         # base case
@@ -36,19 +45,20 @@ class DerivativeComputer():
         # recursive
         mode = modes[0]
         rest = modes[1:]
-        result = DerivativeComputer.computeDerivative(rest, equations)
+        isVector = vectorFlags[0] == constants.VECTOR
+        result = DerivativeComputer.computeDerivative(rest, vectorFlags[1:], equations)
 
         if mode == constants.TANGENT:
-            result = DerivativeComputer._tangentMode(result, order)
+            result = DerivativeComputer._tangentMode(result, order, isVector)
         elif mode == constants.ADJOINT:
-            result = DerivativeComputer._adjointMode(result, order)
+            result = DerivativeComputer._adjointMode(result, order, isVector)
 
         return result
         
 
     @staticmethod
 
-    def _tangentMode(equations:list[Equation], order:str)->list[Equation]:
+    def _tangentMode(equations:list[Equation], order:str, isVector:bool)->list[Equation]:
         """
         Compute tangent mode derivatives for a list of equations.
         This function performs tangent mode automatic differentiation on a system of equations.
@@ -58,6 +68,7 @@ class DerivativeComputer():
         Args:
             equations (list[Equation]): A list of Equation objects representing the original system.
             order (str): The derivative order or tangent direction identifier.
+            isVector (bool): If True, this step adds a nu direction index.
 
         Returns:
             list[Equation]: A list of new equations containing:
@@ -69,15 +80,15 @@ class DerivativeComputer():
 
         # Append the additional tangent "Y" equation
         newEquation:Equation = Equation(
-            Y(constants.TANGENT, order=order),
-            right=[Monomial([F(order=order), X(constants.TANGENT, order=order)])],
+            Y(constants.TANGENT, order=order, isVector=isVector),
+            right=[Monomial([F(order=order), X(constants.TANGENT, order=order, isVector=isVector)])],
             order=order
         )
         result.append(newEquation)
 
         # Perform tangent mode on the existing equations
         for equation in equations:
-            newLeftVar:Variable = equation.left.derive(constants.TANGENT, order=order)
+            newLeftVar:Variable = equation.left.derive(constants.TANGENT, order=order, isVector=isVector)
             newEquation:Equation = Equation(newLeftVar, [], order=order)
             
             for monomial in equation.right:
@@ -86,7 +97,7 @@ class DerivativeComputer():
                 # derivative and every other factor is left unchanged.
                 for i, var in enumerate(monomial.variables):
                     newMonomial:Monomial = Monomial([])
-                    newVar:Variable = var.derive(constants.TANGENT, order=order)
+                    newVar:Variable = var.derive(constants.TANGENT, order=order, isVector=isVector)
 
                     tempVar:list[Variable] = monomial.variables.copy()
                     tempVar.pop(i)
@@ -97,7 +108,7 @@ class DerivativeComputer():
                         # monomial by convention, with the new X appended last.
                         newMonomial.variables = [newVar]
                         newMonomial.variables += tempVar
-                        newMonomial.variables.append(X(constants.TANGENT, order=order))
+                        newMonomial.variables.append(X(constants.TANGENT, order=order, isVector=isVector))
                     else:
                         newMonomial.variables = tempVar
                         newMonomial.variables.append(newVar)
@@ -110,17 +121,18 @@ class DerivativeComputer():
 
 
     @staticmethod
-    def _adjointMode(equations:list[Equation], order:str)->list[Equation]:
+    def _adjointMode(equations:list[Equation], order:str, isVector:bool)->list[Equation]:
         """
         Computes the adjoint mode (reverse-mode automatic differentiation) for a system of equations.
         This function performs adjoint mode algorithmic differentiation on a set of equations. For each 
         unique input variable on the right-hand side of the equations, it generates a corresponding adjoint 
-        equation. Additionally, it constructs an adjoint output equation for variable x.#
+        equation. Additionally, it constructs an adjoint output equation for variable x.
 
         Args:
             equations (list[Equation]): A list of Equation objects representing the forward computational graph.
                 Each equation contains a left-hand side variable and right-hand side monomials (monomials).
             order (str): The differentiation order to apply to derived variables in the adjoint equations.
+            isVector (bool): If True, this step adds a mu direction index.
 
         Returns:
             list[Equation]: A new list of equations containing:
@@ -150,7 +162,7 @@ class DerivativeComputer():
 
         # Creates a new equation for each unique input
         for uniqueInput in uniqueInputs:
-            newLeftVar:Variable = uniqueInput.derive(constants.ADJOINT, order=order)
+            newLeftVar:Variable = uniqueInput.derive(constants.ADJOINT, order=order, isVector=isVector)
             newEquation:Equation = Equation(newLeftVar, [], order=order)
 
             # Chain rule (reverse mode): the adjoint of uniqueInput is the sum,
@@ -158,7 +170,7 @@ class DerivativeComputer():
             # monomial with uniqueInput replaced by the adjoint of that
             # equation's own left-hand side (its downstream sensitivity).
             for equation in equations:
-                newRightVar:Variable = equation.left.derive(constants.ADJOINT, order=order)
+                newRightVar:Variable = equation.left.derive(constants.ADJOINT, order=order, isVector=isVector)
 
                 for monomial in equation.right:
                     isIncluded:bool = False
@@ -182,19 +194,19 @@ class DerivativeComputer():
 
         
         # Form the output "X" equation
-        newX:X = X(constants.ADJOINT, order=order)
+        newX:X = X(constants.ADJOINT, order=order, isVector=isVector)
         newEquation:Equation = Equation(left=newX, 
-            right=[Monomial([F(order=order), Y(constants.ADJOINT, order=order)])], 
+            right=[Monomial([F(order=order), Y(constants.ADJOINT, order=order, isVector=isVector)])], 
             order=order
         )
         for equation in equations:
-            newRightVar:Variable = equation.left.derive(constants.ADJOINT, order=order)
+            newRightVar:Variable = equation.left.derive(constants.ADJOINT, order=order, isVector=isVector)
 
             for monomial in equation.right:
 
                 # The first element of a monomial is always the function f
                 f:Variable = monomial.variables[0]
-                newF:Variable = f.derive(mode=constants.ADJOINT, order=order)
+                newF:Variable = f.derive(mode=constants.ADJOINT, order=order, isVector=isVector)
 
                 # Append new monomials to the new adjoint output equation
                 newMonomial:Monomial = Monomial([newF] + monomial.variables[1:] + [newRightVar])

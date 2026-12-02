@@ -36,7 +36,9 @@ class LatexExporter:
         # Include the calculated equations
         for i, equation in enumerate(equations):
             content.append(f"   {equation} {LINEBREAK}")
-            if (i % 20 == 0):
+            # Start a new block every 20 equations, never after the first
+            # or the last one.
+            if 0 < i < len(equations) - 1 and i % 20 == 0:
                 content += ["\\end{align*}", "\\begin{align*}"]
 
         content += ["\\end{align*}", "\\end{document}"]
